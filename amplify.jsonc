@@ -1,0 +1,16 @@
+{
+  "name": "heldlight",
+  "deploy": {
+    "install": "npm ci",
+    "build": "npm run build",
+    "output_directory": "out"
+  },
+  "backend": {
+    "database": { "maxBackendCapacityUnits": 1 },
+    "auth": {
+      "appName": "Heldlight",
+      "emailAndPassword": { "enabled": true, "disableSignUp": true }
+    }
+  },
+  "env": { "preview": {}, "production": {} }
+}

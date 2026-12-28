@@ -1,0 +1,17 @@
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
+.amplify/
+.secrets/
+amplify.local.json
+.env*
+.work/
+coverage/
+.DS_Store
+*-REVIEW.md
+*.log
+.npmrc
+*.pem
+*.key

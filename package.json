@@ -1,0 +1,32 @@
+{
+  "name": "heldlight",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "author": "Kamyar Taher",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "next dev --hostname 127.0.0.1",
+    "build": "next build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm test && npm run build",
+    "check:amplify-local": "node scripts/check-local.mjs"
+  },
+  "dependencies": {
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.4.6",
+    "@types/node": "^24.0.0",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
+  },
+  "type": "module"
+}

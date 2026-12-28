@@ -1,0 +1,41 @@
+2026-12-28 11:03:23 UTC
+$ aws --version
+aws-cli/2.44.8 Python/3.14.10 Darwin/27.0.0 exe/arm64
+$ aws agent-toolkit get-skill-metadata --skill-name aws-amplify --no-sign-request --query "[name,skillVersion]"
+[
+    "aws-amplify",
+    "v3"
+]
+$ aws agent-toolkit add-skill --skill-name aws-amplify --skill-version v3 --agent codex --no-sign-request
+  Installed aws-amplify (v3) to Codex - ~/.agents/skills/.
+$ aws agent-toolkit list-installed-skills --agent codex --no-sign-request
+{
+    "skills": [
+        {
+            "agent": "Codex",
+            "name": "aws-amplify",
+            "path": "~/.agents/skills/aws-amplify/SKILL.md"
+        }
+    ]
+}
+
+$ aws amplifygen3 local migration create --description "test a paper bridge" --no-sign-request
+{"ok": true, "data": {"path": "migrations/20261228110410_test_a_paper_bridge.sql", "filename": "20261228110410_test_a_paper_bridge.sql"}, "next_steps": ["Edit migrations/20261228110410_test_a_paper_bridge.sql with your SQL", "aws amplifygen3 local migration apply"]}
+
+Installed skill file digests (SHA-256)
+14ff3d0279a0b3cd783ef6f13881cd97fbfe05a9ff7fe2bf0679a6974cfff551  SKILL.md
+7c745194441be08b4b69508b817eec6cf1c8cadd59f4b9d66a6e21b14e161323  references/backend-migrations-create.md
+959d9fa7ac153982697004d86f650580a06d0974af1cdda7a6da4f068cd1ba9e  references/backend-auth-keys.md
+414b0c408825dd9e6c08395042a6ab9857c40b0c8b6dff37655e327ec41be630  references/backend-auth-data-api.md
+a1bff359b9172c0477b273263e7456c740508041d3f703efce441047140e74ae  references/backend-auth-grants-rls.md
+8badd3a42e55a52dfafbbd8abde5a6231537d9e0a0559c6d87466d717072803f  references/backend-local-run.md
+16013c531c1a28bb11c27444b05cee982748d6ca3de72b28eddb5c39846b8f4b  references/backend-available.md
+
+Public feature file digests (SHA-256)
+9b9e2fffadc86cd45a22fc3856b6d3ec6384bffeac7e0da69556e3d6c6dfd6fd  app/tear.tsx
+6186dfd551142ef5e7b6c90a68046a51ee5798fdf2782a4e1c0fbff3b403278d  app/studio.tsx
+256af9fded2d52b0c6aa1fb1ac8fbafdc3de69e62524281a1cd5ca504ed082e5  app/studio.css
+8481c0bde8dbc0a5c21633d9e430a5fa1f9e4253bc4d36993669d3cd5b71b7cd  lib/proof.ts
+e5f275c1cb7e848dfb5bfb15ac616620937da1412ee298ed1ddba745c94079ea  migrations/20261228110410_test_a_paper_bridge.sql
+1adafc340c32cd0ea121a61e732b5fa6d16a58be57d0bdea3264d07c679e0c8d  scripts/check-local.mjs
+01bbef0b4e602a60b55042d7efa9d1880defede2ae24860871b84746dbf13430  tests/tear.test.ts

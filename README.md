@@ -1,0 +1,98 @@
+# Heldlight
+
+Create a backlit name card that lifts as a single sheet of paper. Type a name, see which pieces would fall out, then choose where the light should pass. Print the card or share a design another person can change.
+
+By Kamyar Taher · [MIT license](LICENSE) · Personal Expression
+
+The sample cards are fictional. Editing, simulating a cut, sharing a recipe and exporting all work without an account or a database.
+
+![Heldlight showing NOOR with three centers saved on an alpine card, local build](examples/studio.png)
+
+## Run it
+
+Use Node.js 24 LTS and npm, from this directory.
+
+```sh
+npm ci
+npm run check
+npm run dev
+```
+
+Open [127.0.0.1:3000](http://127.0.0.1:3000). The dev server binds to loopback. `npm run check` runs strict TypeScript, Vitest and the production Next.js static export. Run `npm test` to repeat just the tests. The production files go in `out/`. Serve them over HTTP, since double-clicking the HTML will lose the root-relative scripts. No database or environment file is needed for this path.
+
+## A one-minute experiment
+
+1. Choose **Without bridges**. In NOOR the centers of both O’s and the R fall out. Select **Lit card**. All three stay in place after restoring six squares of paper. [Open the cut file](examples/noor.svg).
+2. Choose **US** under **Try another card**. The two paper stars share one route to the rim. Attaching each separately costs five squares each. The joint solution costs six in total. [Open this cut file](examples/twins.svg).
+3. Choose **Move bridges**. Pin the orange square directly between the two stars. Preserving that patch of light costs two extra squares. Use **Remove last pin** or **Clear pins** to reverse it. To work with a keyboard, choose a letter or the stars, focus the grid, and use the arrow keys and Space.
+4. Open **How to cut your card**. The tear test simulates cutting one restored square and shows what would fall out in orange. On an unpinned US card, column 43, row 10 releases a 13-square star. **Pin this light and reroute** keeps that square open and recalculates the bridges. The simulation alone never changes the SVG.
+5. Copy the design link, open it in a new tab, change the name, and download the SVG or print. The page address follows every change, so a reload keeps the card. The link uses a versioned URL fragment, for example `#v1.twins.US`. The text is visible to anyone who receives it. The server receives no fragment on the page request. A link to your own loopback server only works on your computer.
+
+The design measures **168 × 108 mm**. Print on A4 or US Letter in portrait at 100% with browser headers, footers and “fit” disabled. Measure the 50 mm reference line before cutting. Cut openings before trimming the outer rectangle. Test the paper and cutter on scrap. Grid connectivity cannot predict tears, grain, tool width or alignment.
+
+## Architecture
+
+- [Patterns](lib/pattern.ts) draw a custom 36-glyph alphabet and four scenes into an 84 × 54 grid of 2 mm cells. The input accepts 1–6 A–Z letters or digits. Other input shows a validation message and blocks export. Changing the lettering clears its pins. Changing scenery keeps compatible letter pins.
+- [The solver](lib/solver.ts) flood-fills paper from the frame with four-neighbor adjacency. A diagonal touch gives no support. Existing paper costs zero, each restored opening costs one, and pins forbid restoration. The solver contracts the frame and splits independent regions. For each region it computes a minimum node-weighted Steiner tree by terminal-subset dynamic programming and bucketed shortest paths. A second flood checks the result.
+- Each vertex state joins two smaller terminal sets, subtracting the common vertex cost once, then extends to all other vertices by shortest paths. The full terminal set at the frame gives the minimum cost. Splitting regions is exact because they can meet only at the free frame. Memory is proportional to `2^k × V` and work to `3^k × V` on this bounded-degree grid, with `k` islands in a region and `V` vertices. Grids above 96 × 64, more than seven coupled islands or more than 1,400,000 estimated merge steps per region are outside the solver’s contract. Impossible locks and over-budget groups return no export.
+- [Vector export](lib/export.ts) traces oriented boundaries, merges straight edges and writes the openings before trim. [The studio](app/studio.tsx) renders the result locally. There is no font download, AI call, telemetry service, file upload or account wall in the editor.
+- [Database proof](migrations/20261227232000_sheet_proofs.sql) independently counts the paper reachable from the frame with a recursive PostgreSQL query. It validates the edition, borders, mask dimensions, protected openings and restored area. A torn border or a covered pin gets a verdict that says why. Malformed input is an error. It checks connectivity only. Minimality is a property of the solver. A public table of fixed sheet dimensions is read-only under row-level security. Draft rows are invisible. The function uses caller privileges and stores no designs.
+- [The client](lib/proof.ts) uses the documented Gen 3 visitor Data API over HTTPS, with a loopback exception for local development. An explicit click under **How to cut your card** sends three masks encoding the artwork, including its lettering, to `POST /rest/rpc/prove_sheet`. The [tear test](app/tear.tsx) also offers an explicit check at `POST /rest/rpc/test_bridge`, passing the intact masks and one restored cell index. The [second migration](migrations/20261228110410_test_a_paper_bridge.sql) validates the original card, removes the chosen square in memory and counts disconnected paper again. No call happens on page load, typing or export. Errors and disagreements are reported separately. Normal editing works during an outage.
+
+## Optional Amplify Gen 3 local check
+
+Install a current AWS CLI v2 with `amplifygen3` and start Docker or Finch. See the [existing project workflow](https://docs.aws.amazon.com/amplify/latest/userguide/backend-local-workflow.html) and [Data API documentation](https://docs.aws.amazon.com/amplify/latest/userguide/backend-data-api-http.html). The CLI downloads its local image on first use. Its local commands require no AWS account.
+
+Stop the plain Next.js dev server first. The backend is already declared in [amplify.jsonc](amplify.jsonc). Use this project as-is.
+
+```sh
+aws amplifygen3 local run
+```
+
+In a second terminal in this directory, run the following.
+
+```sh
+aws amplifygen3 local migration list
+npm run check:amplify-local
+```
+
+Open the CLI’s displayed app URL, expand **How to cut your card**, and choose **Cross-check with PostgreSQL**. NOOR should report 3,755 connected paper cells. The smoke script reads only the loopback endpoint from `amplify.local.json`, uses the documented local visitor key, checks the before and after masks, expects a covered pin to be refused and confirms that a cut at column 35, row 21 detaches 45 paper squares. The two local migrations must both be applied. Stop with `aws amplifygen3 local stop`.
+
+The CLI supplies `AMPLIFY_BACKEND_URL` and `AMPLIFY_BACKEND_PUBLISHABLE_KEY` to the dev server and deployment build. The static page deliberately exposes this public pair. Keep all AWS account credentials out of browser code. Keep `.amplify/`, `.secrets/`, `amplify.local.json` and environment files out of version control. A source build with a different endpoint or publishable key needs a new export.
+
+## Deploy on Amplify Gen 3
+
+Use the [AWS agent guide](https://docs.aws.amazon.com/amplify/latest/userguide/deploy-with-ai-agents.html) and [deployment reference](https://docs.aws.amazon.com/cli/latest/reference/amplifygen3/deploy.html). This is a source deployment. The service installs from the lockfile, applies pending SQL before the website build, injects the branch’s public endpoint and key and publishes the static `out/` directory. An export built without those variables cannot offer the database checks.
+
+1. Run `npm run check` and the container checks above. The committed Gen 3 configuration already names the app and requests a one-BCU maximum. Starting a new project over this directory could overwrite it.
+2. For a cloud release, use an account in a region that supports the backend. Verify the intended identity, app name availability and [Basic plan](https://aws.amazon.com/amplify/pricing/) headroom. The first deployment can create an app and IAM roles. Basic costs USD 0 per month for Amplify. Exceeding a quota can pause delivery. Other AWS services can incur charges. Review [production access logging](https://docs.aws.amazon.com/amplify/latest/userguide/using-access-logs.html), including CloudWatch billing, before sending traffic.
+3. Sign in privately with `aws login`, or `aws sso login` for IAM Identity Center. Confirm the account with `aws sts get-caller-identity` and check names with `aws amplifygen3 app list`. Stop if `heldlight` belongs to a different project. Choose a unique name in the configuration first.
+4. Deploy preview when ready to create cloud resources.
+
+```sh
+aws amplifygen3 deploy --env preview
+aws amplifygen3 migration list --env preview
+aws amplifygen3 logs-config get --env preview
+```
+
+Open the **Visit** URL printed by the CLI without signing in. Confirm both migrations, the NOOR count, the US tear test, the pinned link on reload and SVG download. A successful build alone cannot establish access. Check that the page and its scripts load and the Data API answers.
+
+5. Production has a separate database branch. Review the logging settings with `aws amplifygen3 logs-config get --env production` and verify cost controls first. Then, for an approved release, run the following.
+
+```sh
+aws amplifygen3 deploy --env production
+aws amplifygen3 migration list --env production
+aws amplifygen3 app get --app heldlight
+```
+
+Repeat the smoke checks at the production **Visit** URL. Keep the CLI’s console link private. A website rollback leaves applied SQL in place. Make changes in new, timestamped migrations and keep earlier RPCs compatible.
+
+## Verification and limits
+
+The regular suite runs the SQL migrations in embedded PostgreSQL 17 via PGlite, creating test roles in memory. It covers 1,024 comparisons against exhaustive subset search, 500 random boards with coupled islands and pins against an independent [frontier search](tests/frontier.ts), coupled stars, 36 glyphs, pin conflicts, SVG path geometry, the print size, reproducible templates, visitor permissions, database agreement and offline behavior. See [tests](tests/).
+
+The original 66 checks and five additional tear tests passed locally. The editor predicts connectivity on a 2 mm grid. Paper strength, cutter width and blade alignment still need a real trial. Keep the trim for last, even if your cutter groups the black strokes together.
+
+## AI disclosure and build evidence
+
+AI coding assistants helped develop and review the solver, UI, integration, tests and documentation. The AWS Agent Toolkit installed `aws-amplify` v3 for Codex during development. Its Gen 3 guidance informed the new tear-test migration, visitor permissions and client check. The editor and original proof existed before that installation. The [build record](docs/toolkit-evidence.md) links the installation output, affected files and reproducible examples. The app uses deterministic algorithms and makes no AI inference calls.
