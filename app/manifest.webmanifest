@@ -1,0 +1,9 @@
+{
+  "name": "Heldlight · Paper-cut card studio",
+  "short_name": "Heldlight",
+  "start_url": "/",
+  "display": "browser",
+  "icons": [
+    { "src": "/icon.svg", "type": "image/svg+xml", "sizes": "any" }
+  ]
+}

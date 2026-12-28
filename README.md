@@ -10,7 +10,7 @@ The sample cards are fictional. Editing, simulating a cut, sharing a recipe and 
 
 ## Run it
 
-Use Node.js 24 LTS and npm, from this directory.
+Use Node.js 24 LTS and npm from this directory. The static Hosting build also supports Node.js 22.18 or later in the 22.x line. Vitest 5 needs a newer runtime than Node.js 20.
 
 ```sh
 npm ci
@@ -59,6 +59,14 @@ npm run check:amplify-local
 Open the CLI’s displayed app URL, expand **How to cut your card**, and choose **Cross-check with PostgreSQL**. NOOR should report 3,755 connected paper cells. The smoke script reads only the loopback endpoint from `amplify.local.json`, uses the documented local visitor key, checks the before and after masks, expects a covered pin to be refused and confirms that a cut at column 35, row 21 detaches 45 paper squares. The two local migrations must both be applied. Stop with `aws amplifygen3 local stop`.
 
 The CLI supplies `AMPLIFY_BACKEND_URL` and `AMPLIFY_BACKEND_PUBLISHABLE_KEY` to the dev server and deployment build. The static page deliberately exposes this public pair. Keep all AWS account credentials out of browser code. Keep `.amplify/`, `.secrets/`, `amplify.local.json` and environment files out of version control. A source build with a different endpoint or publishable key needs a new export.
+
+## Static Amplify Hosting
+
+[amplify.yml](amplify.yml) installs the lockfile, runs TypeScript and the 71 tests, then builds and checks the exported files. Use a static web host with the repository root as the app root and `out` as the sole artifact directory. Serve `404.html` with status 404 on a miss. A catch-all rewrite to the editor can hide a missing script. No server or API is required for the card editor.
+
+[customHttp.yml](customHttp.yml) sets response headers for Hosting. Only versioned Next.js assets get a year of immutable caching. Revalidate the HTML, page data, icons and manifest. The [postbuild step](scripts/secure-export.mjs) adds a per-page Content Security Policy to the HTML. It hashes Next.js inline scripts and restricts connections to this origin and, when supplied, the branch Data API. Serve the generated HTML unchanged. Verify the actual HTTP headers after deployment.
+
+A Hosting build alone leaves both PostgreSQL checks offline. For those checks, use the Gen 3 source workflow below. It uses the same install, build and output directory from [amplify.jsonc](amplify.jsonc) and supplies the backend. Confirm which response headers your deployment supports.
 
 ## Deploy on Amplify Gen 3
 

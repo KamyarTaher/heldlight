@@ -5,11 +5,13 @@
   "license": "MIT",
   "author": "Kamyar Taher",
   "engines": {
-    "node": ">=24"
+    "node": "^22.18.0 || >=24"
   },
   "scripts": {
     "dev": "next dev --hostname 127.0.0.1",
+    "prebuild": "node -e \"require('node:fs').mkdirSync('.next/cache', { recursive: true })\"",
     "build": "next build",
+    "postbuild": "node scripts/secure-export.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "check": "npm run typecheck && npm test && npm run build",
