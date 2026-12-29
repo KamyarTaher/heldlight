@@ -167,3 +167,100 @@ function minimumTree(edges: number[][], cost: number[], starts: number[], root: 
   if (dist[full * n + root] !== result.size) throw new Error("Tree cost mismatch");
   return result;
 }
+
+export type SeparateRepair =
+  | { ok: true; sheet: Sheet; kept: number[] }
+  | { ok: false; reason: "protected" };
+
+/** Independent per-island shortest path to the outer frame (no shared Steiner tree).
+ * Used to measure and visualize how many squares the joint Steiner solver saves. */
+export function separateRepair(sheet: Sheet, pinned: readonly number[] = []): SeparateRepair {
+  const { width, cut } = sheet;
+  const n = cut.length;
+  const before = inspect(sheet);
+  const excluded = new Set(pinned);
+  for (const i of excluded) {
+    if (!Number.isInteger(i) || cut[i] !== 1) throw new Error("Only light cells can be pinned");
+  }
+  if (!before.islands.length) return { ok: true, sheet, kept: [] };
+
+  const union = new Set<number>();
+  for (const island of before.islands) {
+    const dist = new Int32Array(n).fill(n + 1);
+    const prev = new Int32Array(n).fill(-1);
+    const buckets: number[][] = [[]];
+    for (const cell of island) {
+      dist[cell] = 0;
+      buckets[0]!.push(cell);
+    }
+    let hit = -1;
+    for (let d = 0; d < buckets.length && hit === -1; d++) {
+      const queue = buckets[d];
+      if (!queue) continue;
+      for (let p = 0; p < queue.length; p++) {
+        const v = queue[p]!;
+        if (dist[v] !== d) continue;
+        if (before.frame[v]) {
+          hit = v;
+          break;
+        }
+        for (const j of neighbors(v, width, n)) {
+          if (excluded.has(j)) continue;
+          const step = cut[j]!;
+          const next = d + step;
+          if (next < dist[j]!) {
+            dist[j] = next;
+            prev[j] = v;
+            (buckets[next] ??= []).push(j);
+          }
+        }
+      }
+    }
+    if (hit === -1) return { ok: false, reason: "protected" };
+    for (let cur = prev[hit]!; cur !== -1; cur = prev[cur]!) {
+      if (cut[cur]) union.add(cur);
+    }
+  }
+  const kept = [...union].sort((a, b) => a - b);
+  const fixed = cut.slice();
+  for (const i of kept) fixed[i] = 0;
+  return { ok: true, sheet: { ...sheet, cut: fixed }, kept };
+}
+
+export type BridgeImpact = {
+  cell: number;
+  detachedSquares: number;
+  detachedPieces: number;
+};
+
+export type BridgeAnalysis = {
+  impacts: BridgeImpact[];
+  criticalCount: number;
+  maxDetachedSquares: number;
+  worstCell: number | null;
+};
+
+/** Exact single-cut sensitivity for every restored bridge cell on a repaired sheet. */
+export function analyzeBridges(sheet: Sheet, kept: readonly number[]): BridgeAnalysis {
+  if (new Set(kept).size !== kept.length || kept.some((i) => sheet.cut[i] !== 0))
+    throw new Error("Choose distinct paper squares");
+  const impacts: BridgeImpact[] = [];
+  let criticalCount = 0;
+  let maxDetachedSquares = 0;
+  let worstCell: number | null = null;
+  for (const cell of kept) {
+    const cut = sheet.cut.slice();
+    cut[cell] = 1;
+    const { loose, islands } = inspect({ ...sheet, cut });
+    const detachedSquares = loose.length;
+    const detachedPieces = islands.length;
+    impacts.push({ cell, detachedSquares, detachedPieces });
+    if (detachedSquares > 0) criticalCount++;
+    if (detachedSquares > maxDetachedSquares) {
+      maxDetachedSquares = detachedSquares;
+      worstCell = cell;
+    }
+  }
+  if (worstCell === null && kept.length > 0) worstCell = kept[0]!;
+  return { impacts, criticalCount, maxDetachedSquares, worstCell };
+}

@@ -13,7 +13,8 @@ import { pathData } from "../lib/export";
 import type { Repair, Sheet } from "../lib/solver";
 
 const box = `0 0 ${WIDTH} ${HEIGHT}`;
-export type View = "held" | "lost" | "guide" | "pins";
+export type View = "held" | "lost" | "tear" | "guide" | "pins";
+export type Finish = "lamp" | "daylight" | "gold" | "coral";
 
 const column = (i: number) => i % WIDTH;
 const row = (i: number) => Math.floor(i / WIDTH);
@@ -22,17 +23,32 @@ function squares(cells: readonly number[], inset: number) {
   return cells.map((i) => `M${column(i) + inset} ${row(i) + inset}h${side}v${side}h${-side}Z`).join("");
 }
 
-export function CutGuide({ sheet }: { sheet: Sheet }) {
+export function CutGuide({ sheet, plotter = false }: { sheet: Sheet; plotter?: boolean }) {
   const d = useMemo(() => pathData(sheet), [sheet]);
   return (
     <svg
       className="lineart"
       viewBox={box}
       role="img"
-      aria-label="Cut openings along the black lines, then trim the outside"
+      aria-label={
+        plotter
+          ? "Plotter cut guide: black inner openings first, red outer trim last"
+          : "Cut openings along the black lines, then trim the outside"
+      }
     >
       <path fill="#fff" d={`M0 0h${WIDTH}v${HEIGHT}H0Z`} />
-      <path fill="none" stroke="#121212" strokeWidth=".08" d={d} />
+      <path fill="none" stroke="#121212" strokeWidth=".09" d={d} />
+      {plotter && (
+        <rect
+          x=".12"
+          y=".12"
+          width={WIDTH - 0.24}
+          height={HEIGHT - 0.24}
+          fill="none"
+          stroke="#c40000"
+          strokeWidth=".24"
+        />
+      )}
     </svg>
   );
 }
@@ -71,6 +87,7 @@ function PinEditor({
   toggle,
   word,
   scene,
+  start,
 }: {
   source: Sheet;
   kept: number[];
@@ -78,15 +95,18 @@ function PinEditor({
   toggle: (i: number) => void;
   word: string;
   scene: Scene;
+  start: number | null;
 }) {
   const parts = closeUps(word, scene);
   const [selected, setSelected] = useState(() =>
     Math.max(
       0,
-      parts.findIndex((part) => [...kept, ...pins].some((i) => inside(part, i))),
+      parts.findIndex((part) =>
+        (start === null ? [...kept, ...pins] : [start]).some((i) => inside(part, i)),
+      ),
     ),
   );
-  const [cursor, setCursor] = useState<number | null>(null);
+  const [cursor, setCursor] = useState(start);
   const part = parts[selected]!;
   const lit = [...source.cut.keys()].filter(
     (i) => inside(part, i) && isEditable(i, source, word, scene),
@@ -192,43 +212,75 @@ function PinEditor({
   );
 }
 
-/** The card against a lamp. Without bridges, light also shines where loose pieces were. */
+const FINISH_COLORS: Record<
+  Finish,
+  { stops: [string, string, string]; glow: string; depth: string; backlit: boolean }
+> = {
+  lamp: { stops: ["#fffde3", "#ffe2a1", "#ff9e52"], glow: "#ffb061", depth: "#995c2e", backlit: true },
+  daylight: { stops: ["#ffffff", "#edf6ff", "#cfe5fa"], glow: "#d8eeff", depth: "#6384a3", backlit: true },
+  gold: { stops: ["#f4d58d", "#ecc672", "#e2b557"], glow: "none", depth: "#87692b", backlit: false },
+  coral: { stops: ["#f0a280", "#e68e6a", "#d97a55"], glow: "none", depth: "#7a3b22", backlit: false },
+};
+
+/** The card against a lamp, window, or backing sheet. Without bridges, light also shines where loose pieces were. */
 function Art({
   word,
   source,
   result,
   lost,
+  finish = "lamp",
+  compareSeparate = null,
 }: {
   word: string;
   source: Sheet;
   result: Repair;
   lost: boolean;
+  finish?: Finish;
+  compareSeparate?: Sheet | null;
 }) {
   const id = useId();
-  const [light, fallen] = useMemo(() => {
-    if (!lost) return [pathData(result.ok ? result.sheet : source), ""];
-    const { frame } = result.before;
-    return [
-      pathData({ ...source, cut: frame.map((paper) => 1 - paper) }),
-      pathData({ ...source, cut: frame.map((paper, i) => 1 - paper - source.cut[i]!) }),
-    ];
-  }, [lost, result, source]);
-  const state = !lost ? "lit paper card" : fallen ? "unbridged, centers fallen out" : "no bridges needed";
+  const palette = FINISH_COLORS[finish];
+  const [light, fallen, routes] = useMemo(() => {
+    if (lost) {
+      const { frame } = result.before;
+      return [
+        pathData({ ...source, cut: frame.map((paper) => 1 - paper) }),
+        pathData({ ...source, cut: frame.map((paper, i) => 1 - paper - source.cut[i]!) }),
+        "",
+      ];
+    }
+    if (!compareSeparate) return [pathData(result.ok ? result.sheet : source), "", ""];
+    // Mark every square the separate routes use, so the picture adds up to the count beside it.
+    const restored = [...source.cut.keys()].filter((i) => source.cut[i] && !compareSeparate.cut[i]);
+    return [pathData(compareSeparate), "", squares(restored, 0.1)];
+  }, [lost, result, source, compareSeparate]);
+  const state = !lost
+    ? compareSeparate
+      ? "separate paths comparison"
+      : "lit paper card"
+    : fallen
+      ? "unbridged, centers fallen out"
+      : "no bridges needed";
   return (
     <svg className="art" viewBox={box} role="img" aria-label={`${word}, ${state}`}>
       <defs>
         <radialGradient id={id + "light"} cx=".52" cy=".50" r=".66">
-          <stop stopColor="#fffde3" />
-          <stop offset=".52" stopColor="#ffe2a1" />
-          <stop offset="1" stopColor="#ff9e52" />
+          <stop stopColor={palette.stops[0]} />
+          <stop offset=".52" stopColor={palette.stops[1]} />
+          <stop offset="1" stopColor={palette.stops[2]} />
         </radialGradient>
-        <filter id={id + "blur"} x="-15%" y="-25%" width="130%" height="150%">
-          <feGaussianBlur stdDeviation="1.55" />
-        </filter>
+        {palette.backlit && (
+          <filter id={id + "blur"} x="-15%" y="-25%" width="130%" height="150%">
+            <feGaussianBlur stdDeviation="1.55" />
+          </filter>
+        )}
       </defs>
-      <path d={light} fill="#ffb061" filter={`url(#${id}blur)`} opacity=".53" />
-      <path d={light} transform="translate(0 .25)" fill="#995c2e" />
+      {palette.backlit && (
+        <path d={light} fill={palette.glow} filter={`url(#${id}blur)`} opacity=".53" />
+      )}
+      <path d={light} transform="translate(0 .25)" fill={palette.depth} />
       <path d={light} fill={`url(#${id}light)`} fillRule="evenodd" />
+      {routes && <path className="routes" d={routes} fill="#ff7246" />}
       <path d={fallen} fill="#d87038" fillOpacity=".34" stroke="#8a3a12" strokeWidth=".35" />
     </svg>
   );
@@ -242,6 +294,10 @@ export function Card({
   scene,
   pins,
   toggle,
+  finish = "lamp",
+  compareSeparate = null,
+  plotter = false,
+  start = null,
 }: {
   word: string;
   source: Sheet;
@@ -250,9 +306,16 @@ export function Card({
   scene: Scene;
   pins: number[];
   toggle: (i: number) => void;
+  finish?: Finish;
+  compareSeparate?: Sheet | null;
+  plotter?: boolean;
+  /** The square just pinned in the tear test. The close-up opens on it. */
+  start?: number | null;
 }) {
+  // The guide and the pin editor keep their own background, whatever the preview light.
+  const lit = view === "held" || view === "lost";
   return (
-    <div className={`stage ${scene} ${view}`}>
+    <div className={`stage ${scene} ${view}${lit ? ` finish-${finish}` : ""}`}>
       {view === "pins" ? (
         <PinEditor
           key={word + scene}
@@ -262,13 +325,21 @@ export function Card({
           kept={result.ok ? result.kept : []}
           pins={pins}
           toggle={toggle}
+          start={start}
         />
       ) : (
         <div className="sheet">
           {view === "guide" ? (
-            <CutGuide sheet={result.ok ? result.sheet : source} />
+            <CutGuide sheet={result.ok ? result.sheet : source} plotter={plotter} />
           ) : (
-            <Art word={word} source={source} result={result} lost={view === "lost"} />
+            <Art
+              word={word}
+              source={source}
+              result={result}
+              lost={view === "lost"}
+              finish={finish}
+              compareSeparate={view === "held" ? compareSeparate : null}
+            />
           )}
         </div>
       )}

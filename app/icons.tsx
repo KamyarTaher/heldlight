@@ -15,6 +15,8 @@ const paths = {
   undo: "M4 10h11a5 5 0 1 1 0 10H9M9 5l-5 5 5 5",
   arrow: "M3 12h18m-7-7 7 7-7 7",
   drop: "M3 5h18v5H3zM12 12v10m-4-4 4 4 4-4",
+  tear: "M4 4h16v16H4zM4 12l4-2 4 4 4-3 4 1",
+  layers: "M12 3 2 8l10 5 10-5-10-5ZM2 13l10 5 10-5M2 18l10 5 10-5",
 };
 
 export function Icon({ name, size = 18 }: { name: keyof typeof paths; size?: number }) {

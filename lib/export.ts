@@ -54,9 +54,51 @@ export function pathData(sheet: Sheet) {
     .join("");
 }
 
-export function svgFile(result: Repair): string {
+export type CutMetrics = {
+  openingLoops: number;
+  openingLengthMm: number;
+  trimLengthMm: number;
+  totalCutLengthMm: number;
+};
+
+/** Exact geometric cut path telemetry in millimetres (independent of paper stock). */
+export function cutMetrics(sheet: Sheet): CutMetrics {
+  const loops = contours(sheet);
+  let openingUnits = 0;
+  for (const loop of loops) {
+    for (let i = 0; i < loop.length; i++) {
+      const [ax, ay] = loop[i]!;
+      const [bx, by] = loop[(i + 1) % loop.length]!;
+      openingUnits += Math.abs(bx - ax) + Math.abs(by - ay);
+    }
+  }
+  const openingLengthMm = openingUnits * PITCH;
+  const trimLengthMm = 2 * (sheet.width + sheet.height) * PITCH;
+  return {
+    openingLoops: loops.length,
+    openingLengthMm,
+    trimLengthMm,
+    totalCutLengthMm: openingLengthMm + trimLengthMm,
+  };
+}
+
+export type SvgExportMode = "hand" | "plotter";
+
+export function svgFile(result: Repair, options?: { mode?: SvgExportMode }): string {
   if (!result.ok || inspect(result.sheet).loose.length) throw new Error("Sheet has loose pieces");
   const { width, height } = result.sheet;
+  const mode = options?.mode ?? "hand";
+  if (mode === "plotter") {
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${width * PITCH}mm" height="${height * PITCH}mm" viewBox="0 0 ${width} ${height}">
+  <title>Heldlight plotter cut guide • black openings first, red outer trim last</title>
+  <g id="layer-openings" data-cut-order="1" fill="none" stroke="#000000" stroke-width="0.08">
+    <path id="openings" d="${pathData(result.sheet)}"/>
+  </g>
+  <g id="layer-trim" data-cut-order="2" fill="none" stroke="#c40000" stroke-width="0.08">
+    <rect id="trim" x="0" y="0" width="${width}" height="${height}"/>
+  </g>
+</svg>`;
+  }
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width * PITCH}mm" height="${height * PITCH}mm" viewBox="0 0 ${width} ${height}">
   <title>Heldlight cut guide • inside lines first, trim last</title>
   <g fill="none" stroke="#000" stroke-width="0.08">

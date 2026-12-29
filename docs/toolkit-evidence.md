@@ -19,6 +19,6 @@ This is a record of how the file was created. Cloning the repository already giv
 
 ## Reproduce the difference
 
-Select the US sample and open **How to cut your card**. Under **What if a bridge tears?**, choose column 40, row 3. The simulated cut detaches 31 paper squares. Choose column 43, row 10 and the right star alone drops out, 13 squares. Select **Pin this light and reroute** to leave that square open. The design now restores eight squares. The SVG still describes an intact sheet.
+Select the US sample and open **Tear test**. Choose column 40, row 3. The simulated cut detaches 31 paper squares. Choose column 43, row 10 and the right star alone drops out, 13 squares. Select **Pin this light and reroute** to leave that square open. The design now restores eight squares. The SVG still describes an intact sheet.
 
-The local test run used embedded PostgreSQL 17.5. A browser and the smoke script also exercised both functions over a loopback HTTP adapter under the visitor role. This evidence covers the code and SQL. The official Gen 3 container, managed service and physical card stock require separate checks.
+The local test run used embedded PostgreSQL 17.5. A browser and the smoke script also exercised both functions over a loopback HTTP adapter under the visitor role. The feature file digests in the command record describe commit `84f34df31639` (a public commit following the initial public commit `5371e33d57f6`). The editor files have since been revised, and the migrations, the client and the tear tests have not. This evidence covers the code and SQL. The official Gen 3 container, managed service and physical card stock require separate checks.

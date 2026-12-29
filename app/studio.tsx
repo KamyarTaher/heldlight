@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Card, CutGuide, type View } from "./art";
+import { Card, CutGuide, type Finish, type View } from "./art";
 import { Icon } from "./icons";
 import {
+  PITCH,
   SCENES,
   START,
   MAX_PINS,
@@ -17,8 +18,8 @@ import {
   type Recipe,
   type Scene,
 } from "../lib/pattern";
-import { svgFile } from "../lib/export";
-import { repair } from "../lib/solver";
+import { cutMetrics, svgFile, type SvgExportMode } from "../lib/export";
+import { analyzeBridges, repair, separateRepair } from "../lib/solver";
 import type { Backend } from "../lib/proof";
 import { TearTest } from "./tear";
 import { Check } from "./check";
@@ -29,28 +30,55 @@ const samples: { recipe: Recipe; note: string }[] = [
   { recipe: { word: "BOB", scene: "bloom", pins: [] }, note: "For a gardener’s birthday" },
 ];
 
+const finishes: { id: Finish; label: string }[] = [
+  { id: "lamp", label: "Warm lamp" },
+  { id: "daylight", label: "Daylight" },
+  { id: "gold", label: "Gold backing" },
+  { id: "coral", label: "Coral backing" },
+];
+
 export function Studio({ backend }: { backend: Backend | null }) {
   const [recipe, setRecipe] = useState<Recipe>(START);
   const [draft, setDraft] = useState(START.word);
   const [view, setView] = useState<View>("held");
+  const [finish, setFinish] = useState<Finish>("lamp");
+  const [showSeparate, setShowSeparate] = useState(false);
+  const [plotterPreview, setPlotterPreview] = useState(false);
+  const [rerouted, setRerouted] = useState<number | null>(null);
   const [notice, setNotice] = useState<{ text: string; link?: string } | null>(null);
   const help = useRef<HTMLDetailsElement>(null);
   const { word, scene, pins } = recipe;
   const source = useMemo(() => pattern(word, scene), [word, scene]);
   const result = useMemo(() => repair(source, pins), [source, pins]);
+  const separate = useMemo(() => separateRepair(source, pins), [source, pins]);
+  const bridgeStats = useMemo(
+    () => (result.ok ? analyzeBridges(result.sheet, result.kept) : null),
+    [result],
+  );
+  const metrics = useMemo(() => (result.ok ? cutMetrics(result.sheet) : null), [result]);
   const loose = result.before.islands.length;
   const valid = WORD.test(lettering(draft));
   const ready = valid && result.ok;
   const kept = result.ok ? result.kept : [];
+  const steinerSavings =
+    result.ok && separate.ok ? Math.max(0, separate.kept.length - kept.length) : 0;
   const lit = source.cut.reduce((a, b) => a + b, 0);
   const ratio = (((lit - kept.length) / lit) * 100).toFixed(1);
   const label = scene === "twins" ? "pieces" : loose === 1 ? "center" : "centers";
   const mode = result.ok ? view : "pins";
+  const recipeKey = serialize(recipe);
 
   function show(next: Recipe, tab: View = "held") {
     setDraft(next.word);
     setRecipe(next);
     setView(tab);
+    setShowSeparate(false);
+    setRerouted(null);
+    setNotice(null);
+  }
+  function open(tab: View) {
+    setView(tab);
+    if (tab !== "held") setShowSeparate(false);
     setNotice(null);
   }
   function change(next: Recipe, tab?: View) {
@@ -73,7 +101,20 @@ export function Studio({ backend }: { backend: Backend | null }) {
   function pin(next: number[]) {
     if (!valid) setNotice({ text: "Finish the name first. The card shows the last valid one." });
     else if (next.length > MAX_PINS) setNotice({ text: "Unpin a square before adding another." });
-    else change({ ...recipe, pins: next }, "pins");
+    else {
+      change({ ...recipe, pins: next }, "pins");
+      return true;
+    }
+    return false;
+  }
+  /** Bring the editor into view with the keyboard on its open tab, or on a name to finish. */
+  function goToEditor(top = ".workspace") {
+    requestAnimationFrame(() => {
+      document
+        .querySelector<HTMLElement>('.tabs [aria-pressed="true"]:enabled, #word[aria-invalid="true"]')
+        ?.focus({ preventScroll: true });
+      document.querySelector(top)?.scrollIntoView();
+    });
   }
   const toggle = (i: number) =>
     pin(pins.includes(i) ? pins.filter((p) => p !== i) : [...pins, i]);
@@ -92,11 +133,16 @@ export function Studio({ backend }: { backend: Backend | null }) {
       });
     }
   }
-  function save() {
+  function save(exportMode: SvgExportMode = "hand") {
     if (!ready) return;
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([svgFile(result)], { type: "image/svg+xml" }));
-    a.download = `heldlight-${word}-${scene}.svg`;
+    a.href = URL.createObjectURL(
+      new Blob([svgFile(result, { mode: exportMode })], { type: "image/svg+xml" }),
+    );
+    a.download =
+      exportMode === "plotter"
+        ? `heldlight-${word}-${scene}-plotter.svg`
+        : `heldlight-${word}-${scene}.svg`;
     a.click();
     // A phone may ask before it saves, so leave the file there for a while.
     setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
@@ -104,6 +150,17 @@ export function Studio({ backend }: { backend: Backend | null }) {
 
   return (
     <>
+      {/* The address holds the design, so following the fragment would replace the card. */}
+      <a
+        className="skip"
+        href="#workspace"
+        onClick={(e) => {
+          e.preventDefault();
+          goToEditor();
+        }}
+      >
+        Skip to card editor
+      </a>
       <main>
         <header>
           <div className="brand">
@@ -158,22 +215,14 @@ export function Studio({ backend }: { backend: Backend | null }) {
             </div>
           )}
         </div>
-        <div className="workspace">
+        <div id="workspace" className="workspace">
           <section className="preview" aria-label="Card preview">
-            <Card
-              word={word}
-              scene={scene}
-              view={mode}
-              source={source}
-              result={result}
-              pins={pins}
-              toggle={toggle}
-            />
             <div className="tabs" role="group" aria-label="Preview mode">
               {(
                 [
                   ["held", "Lit card", "sun"],
                   ["lost", "Without bridges", "drop"],
+                  ["tear", "Tear test", "tear"],
                   ["guide", "Cut guide", "scissors"],
                   ["pins", "Move bridges", "move"],
                 ] as const
@@ -182,26 +231,59 @@ export function Studio({ backend }: { backend: Backend | null }) {
                   key={tab}
                   aria-pressed={mode === tab}
                   disabled={!valid || (!result.ok && tab !== "pins")}
-                  onClick={() => {
-                    setView(tab);
-                    setNotice(null);
-                  }}
+                  onClick={() => open(tab)}
                 >
                   <Icon name={icon} size={16} />
                   {text}
                 </button>
               ))}
             </div>
+            {mode === "tear" && result.ok ? (
+              <TearTest
+                key={"tear-" + recipeKey}
+                source={source}
+                result={result}
+                pins={pins}
+                backend={backend}
+                reroute={(cell) => {
+                  if (!pin([...pins, cell])) return;
+                  setRerouted(cell);
+                  goToEditor();
+                }}
+              />
+            ) : (
+              <Card
+                word={word}
+                scene={scene}
+                view={mode}
+                source={source}
+                result={result}
+                pins={pins}
+                toggle={toggle}
+                finish={finish}
+                compareSeparate={showSeparate && separate.ok ? separate.sheet : null}
+                plotter={plotterPreview}
+                start={rerouted}
+              />
+            )}
             <div className="caption">
               <div aria-live="polite">
                 {mode === "held" && (
                   <>
-                    <strong>{loose ? `${loose} ${label} held in place.` : "Already one piece."}</strong>{" "}
-                    {scene === "twins" && word === "US" && !pins.length
-                      ? "Separate bridges take 10 squares. Sharing one takes 6."
-                      : loose
-                        ? "Try “Without bridges” to see what would fall out."
-                        : "No bridges needed for this design."}
+                    <strong>
+                      {showSeparate && steinerSavings > 0
+                        ? `These separate shortest paths use ${separate.ok ? separate.kept.length : kept.length} squares.`
+                        : loose
+                          ? `${loose} ${label} held in place.`
+                          : "Already one piece."}
+                    </strong>{" "}
+                    {showSeparate && steinerSavings > 0
+                      ? `They are marked in orange. The shared Steiner route needs only ${kept.length} and keeps ${steinerSavings * PITCH * PITCH} mm² more light. Your file uses the shared route.`
+                      : steinerSavings > 0
+                        ? `Hung on separate paths they use ${separate.ok ? separate.kept.length : 0} squares. One shared Steiner route needs ${kept.length} and saves ${steinerSavings * PITCH * PITCH} mm² of light.`
+                        : loose
+                          ? "Try “Without bridges” or “Tear test” to inspect how each bridge holds."
+                          : "No bridges needed for this design."}
                   </>
                 )}
                 {mode === "lost" && (
@@ -210,10 +292,73 @@ export function Studio({ backend }: { backend: Backend | null }) {
                     {loose ? "The amber patches show the missing paper." : "Try BOB to see the difference."}
                   </>
                 )}
-                {mode === "guide" && "Cut along the black lines from the inside out. Trim the outer edge last."}
+                {mode === "guide" &&
+                  (plotterPreview
+                    ? "Plotter preview. Set your cutter to run the black openings first and the red border last."
+                    : "Cut along the black lines from the inside out. Trim the outer edge last.")}
                 {mode === "pins" &&
                   "Tap a square to keep it lit or release it. With a keyboard, use arrow keys and Space."}
               </div>
+              {mode === "held" && (
+                <div className="preview-controls">
+                  <div className="finish-bar" role="group" aria-label="Preview lighting or backing">
+                    <span className="meta">Preview</span>
+                    {finishes.map((item) => (
+                      <button
+                        key={item.id}
+                        className="chip"
+                        aria-pressed={finish === item.id}
+                        onClick={() => setFinish(item.id)}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                  {steinerSavings > 0 ? (
+                    <button
+                      className="chip accent-chip"
+                      onClick={() => setShowSeparate((v) => !v)}
+                    >
+                      {showSeparate
+                        ? `Back to shared Steiner (${kept.length})`
+                        : `Compare separate paths (${separate.ok ? separate.kept.length : 0})`}
+                    </button>
+                  ) : (
+                    scene !== "twins" && (
+                      <button
+                        className="chip accent-chip"
+                        disabled={!valid}
+                        onClick={() => change(switchScene(recipe, "twins"))}
+                      >
+                        Try the two stars
+                      </button>
+                    )
+                  )}
+                </div>
+              )}
+              {mode === "held" && (finish === "gold" || finish === "coral") && (
+                <p className="hint finish-note">
+                  Previewing one cut dark cardstock sheet placed over a contrasting unprinted backing sheet.
+                </p>
+              )}
+              {mode === "guide" && (
+                <div className="preview-controls">
+                  <button
+                    className="chip"
+                    aria-pressed={!plotterPreview}
+                    onClick={() => setPlotterPreview(false)}
+                  >
+                    Hand-cut monochrome
+                  </button>
+                  <button
+                    className="chip"
+                    aria-pressed={plotterPreview}
+                    onClick={() => setPlotterPreview(true)}
+                  >
+                    Plotter 2-layer (black / red)
+                  </button>
+                </div>
+              )}
               {mode === "pins" && (
                 <div className="tools">
                   <button
@@ -291,17 +436,42 @@ export function Studio({ backend }: { backend: Backend | null }) {
                     <div>
                       <dt>{scene === "twins" ? "Loose pieces" : "Loose centers"}</dt>
                       <dd>
-                        {loose} <Icon name="arrow" size={15} /> 0
+                        {loose} <Icon name="arrow" size={15} /> <span className="sr">to</span> 0
                       </dd>
                     </div>
                     <div>
                       <dt>Paper squares restored</dt>
                       <dd>{kept.length}</dd>
                     </div>
+                    {steinerSavings > 0 && separate.ok && (
+                      <div className="savings-row">
+                        <dt>Steiner route savings</dt>
+                        <dd>
+                          {separate.kept.length} <Icon name="arrow" size={15} />{" "}
+                          <span className="sr">to</span> {kept.length} (−{steinerSavings})
+                        </dd>
+                      </div>
+                    )}
                     <div>
                       <dt>Original light area kept</dt>
                       <dd>{ratio}%</dd>
                     </div>
+                    {metrics && (
+                      <div>
+                        <dt>Cut paths &amp; perimeter</dt>
+                        <dd>
+                          {metrics.openingLoops} loops · {metrics.totalCutLengthMm.toLocaleString("en-US")} mm
+                        </dd>
+                      </div>
+                    )}
+                    {bridgeStats && bridgeStats.maxDetachedSquares > 0 && (
+                      <div>
+                        <dt>Worst single bridge cut</dt>
+                        <dd>
+                          drops {bridgeStats.maxDetachedSquares} sq ({bridgeStats.maxDetachedSquares * PITCH * PITCH} mm²)
+                        </dd>
+                      </div>
+                    )}
                   </dl>
                 </>
               ) : (
@@ -313,7 +483,7 @@ export function Studio({ backend }: { backend: Backend | null }) {
               )}
             </div>
             <div className="actions">
-              <button className="primary" onClick={save} disabled={!ready}>
+              <button className="primary" onClick={() => save("hand")} disabled={!ready}>
                 <Icon name="download" />
                 Download SVG
               </button>
@@ -322,6 +492,14 @@ export function Studio({ backend }: { backend: Backend | null }) {
                 Print
               </button>
             </div>
+            <button
+              className="outline plotter-btn"
+              onClick={() => save("plotter")}
+              disabled={!ready}
+            >
+              <Icon name="layers" size={16} />
+              Download plotter SVG (black openings / red trim)
+            </button>
             <p className="hint center">Actual size · 2 mm grid · A4 or US Letter</p>
           </aside>
         </div>
@@ -333,7 +511,7 @@ export function Studio({ backend }: { backend: Backend | null }) {
                 key={pick.word}
                 onClick={() => {
                   change(pick);
-                  document.querySelector(".intro")?.scrollIntoView();
+                  goToEditor(".intro");
                 }}
               >
                 <Icon name={pick.scene} size={25} />
@@ -362,35 +540,32 @@ export function Studio({ backend }: { backend: Backend | null }) {
                   intact. Trim the rectangle last.
                 </li>
                 <li>
-                  Lift the card slowly and hold it up to a window. Test your material first. A connected
-                  pattern can still tear.
+                  Lift the card slowly and hold it up to a window, or place it over a contrasting
+                  backing sheet. Test your material on scrap first. Grid connectivity alone cannot
+                  measure paper stiffness or blade tear resistance.
                 </li>
               </ol>
+              {ready && kept.length > 0 && (
+                <button
+                  className="outline"
+                  onClick={() => {
+                    open("tear");
+                    goToEditor();
+                  }}
+                >
+                  <Icon name="tear" size={16} />
+                  Open interactive tear simulator
+                </button>
+              )}
             </div>
             {result.ok && (
               <Check
-                key={serialize(recipe)}
+                key={"check-" + recipeKey}
                 backend={backend}
                 source={source}
                 held={result.sheet}
                 pins={pins}
-              />
-            )}
-            {ready && result.ok && kept.length > 0 && (
-              <TearTest
-                key={serialize(recipe)}
-                source={source}
-                result={result}
-                pins={pins}
-                backend={backend}
-                reroute={(cell) => {
-                  pin([...pins, cell]);
-                  requestAnimationFrame(() => {
-                    const active = document.querySelector<HTMLButtonElement>('.tabs [aria-pressed="true"]');
-                    active?.focus({ preventScroll: true });
-                    document.querySelector(".workspace")?.scrollIntoView();
-                  });
-                }}
+                kept={kept}
               />
             )}
           </div>
@@ -403,7 +578,7 @@ export function Studio({ backend }: { backend: Backend | null }) {
       <div className="print-only">
         {ready ? (
           <>
-            <h1>Heldlight / {word}</h1>
+            <div className="print-title">Heldlight / {word}</div>
             <p>{SCENES[scene]} · 168 × 108 mm · Cut the openings first. Trim the border last.</p>
             <CutGuide sheet={result.sheet} />
             <div className="ruler" />
