@@ -7,12 +7,14 @@ import { inspect, type Sheet } from "../lib/solver";
 // Mounted anew for every recipe, so a late answer can never describe another card.
 export function Check({
   backend,
+  offlineReady,
   source,
   held,
   pins,
   kept,
 }: {
   backend: Backend | null;
+  offlineReady: boolean;
   source: Sheet;
   held: Sheet;
   pins: number[];
@@ -92,8 +94,9 @@ export function Check({
       ) : (
         <p>
           This static build runs the solver, tear simulator and SVG export in your browser. Once loaded,
-          editing and export work offline. Reconnect to reload. The optional Amplify cross-check is
-          offline here, while both Gen 3 SQL migrations remain in the repository.
+          editing and export work offline. {offlineReady ? "Offline reload is ready." : "Reconnect to reload."}{" "}
+          The optional Amplify cross-check is offline here, while both Gen 3 SQL migrations remain
+          in the repository.
         </p>
       )}
     </div>

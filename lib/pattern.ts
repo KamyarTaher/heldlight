@@ -62,6 +62,8 @@ export const lettering = (text: string) => text.trim().replace(/[a-z]/g, (c) => 
 export type Box = { x: number; y: number; w: number; h: number };
 /** The opening around the twin stars, the only scenery whose light can be pinned. */
 export const SKY: Box = { x: 29, y: 2, w: 27, h: 15 };
+// The 2 mm opening between the tips, column 43 and row 10 on the card.
+export const STAR_GAP = 9 * WIDTH + 42;
 export const letterBox = (word: string, index: number): Box => ({
   x: Math.floor((WIDTH - (word.length * 13 - 3)) / 2) + index * 13,
   y: 20,

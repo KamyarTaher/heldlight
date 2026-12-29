@@ -3,6 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 import { Card, type View } from "../app/art";
+import { Check } from "../app/check";
 import { Studio } from "../app/studio";
 import { pathData } from "../lib/export";
 import { HEIGHT, PITCH, WIDTH, pattern } from "../lib/pattern";
@@ -22,9 +23,23 @@ it("prints and previews the repaired sheet, never the one whose centers fall out
   if (!result.ok) throw new Error("Bad fixture");
   const outline = `d="${pathData(result.sheet)}"`;
   expect(studio.split('class="print-only"')[1]).toContain(outline);
+  expect(studio).toContain('<p class="print-recipe">#v1.ridge.NOOR</p>');
+  expect(studio).toContain("6 squares restored");
   expect(card("guide")).toContain(outline);
   expect(card("held")).toContain(outline);
   expect(card("lost")).not.toContain(outline);
+});
+
+it("announces offline reload only once the editor has a controlling worker", () => {
+  const source = pattern("US", "twins");
+  const held = repair(source, [798]);
+  if (!held.ok) throw new Error("Bad fixture");
+  const render = (offlineReady: boolean) => renderToStaticMarkup(
+    createElement(Check, { backend: null, offlineReady, source, held: held.sheet, pins: [798] }),
+  );
+  expect(render(false)).not.toContain("Offline reload is ready.");
+  expect(render(true)).toContain("Offline reload is ready.");
+  expect(render(true)).not.toContain("Reconnect to reload.");
 });
 
 it("prints the card and its ruler at the size they promise", () => {

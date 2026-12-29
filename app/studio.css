@@ -994,6 +994,11 @@ footer {
     font-weight: 700;
     margin-bottom: 3mm;
   }
+  .print-recipe {
+    overflow-wrap: anywhere;
+    font: 9pt/1.4 monospace;
+    margin-bottom: 2mm;
+  }
   .lineart {
     display: block;
     width: 168mm;

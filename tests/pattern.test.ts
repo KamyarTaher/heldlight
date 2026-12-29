@@ -4,13 +4,14 @@ import {
   lettering,
   pattern,
   START,
+  STAR_GAP,
   SCENES,
   serialize,
   parseRecipe,
   type Scene,
 } from "../lib/pattern";
-import { contours, svgFile } from "../lib/export";
-import { inspect, repair } from "../lib/solver";
+import { contours, cutMetrics, svgFile } from "../lib/export";
+import { analyzeBridges, inspect, repair } from "../lib/solver";
 
 const noor = pattern(START.word, START.scene);
 describe("maker recipes", () => {
@@ -155,4 +156,26 @@ describe("physical export", () => {
 it("keeps both printable SVG examples reproducible", async () => {
   await expect(svgFile(repair(noor))).toMatchFileSnapshot("../examples/noor.svg");
   await expect(svgFile(repair(pattern("US", "twins")))).toMatchFileSnapshot("../examples/twins.svg");
+});
+
+it("prints the pinned US link with light below the bridge, in both SVG modes", async () => {
+  const recipe = parseRecipe("#v1.twins.US.m6");
+  if (!recipe) throw new Error("Bad pinned link");
+  expect(recipe.pins).toEqual([STAR_GAP]);
+  const source = pattern(recipe.word, recipe.scene);
+  const six = repair(source);
+  const eight = repair(source, recipe.pins);
+  if (!six.ok || !eight.ok) throw new Error("Unsolved sample");
+  expect(six.sheet.cut[STAR_GAP]).toBe(0);
+  expect(eight.sheet.cut[STAR_GAP]).toBe(1);
+  expect(eight.kept).toHaveLength(8);
+  expect(eight.kept).toEqual(expect.arrayContaining([713, 714, 715]));
+  expect(cutMetrics(eight.sheet)).toEqual(cutMetrics(six.sheet));
+  expect(cutMetrics(eight.sheet)).toMatchObject({ openingLoops: 21, totalCutLengthMm: 1688 });
+  expect(analyzeBridges(eight.sheet, eight.kept).maxDetachedSquares).toBe(33);
+  await expect(svgFile(eight)).toMatchFileSnapshot("../examples/twins-pinned.svg");
+  const d = svgFile(eight).match(/<path id="openings" d="([^"]+)"/)?.[1];
+  expect(d).toBeTruthy();
+  expect(svgFile(eight, { mode: "plotter" })).toContain(`d="${d}"`);
+  expect(svgFile(six)).not.toContain(`d="${d}"`);
 });

@@ -6,6 +6,7 @@ import { Icon } from "./icons";
 import {
   PITCH,
   SCENES,
+  STAR_GAP,
   START,
   MAX_PINS,
   WORD,
@@ -40,6 +41,7 @@ const finishes: { id: Finish; label: string }[] = [
 export function Studio({ backend }: { backend: Backend | null }) {
   const [recipe, setRecipe] = useState<Recipe>(START);
   const [draft, setDraft] = useState(START.word);
+  const [offlineReady, setOfflineReady] = useState(false);
   const [view, setView] = useState<View>("held");
   const [finish, setFinish] = useState<Finish>("lamp");
   const [showSeparate, setShowSeparate] = useState(false);
@@ -98,11 +100,22 @@ export function Studio({ backend }: { backend: Backend | null }) {
     return () => window.removeEventListener("hashchange", restore);
   }, []);
 
-  function pin(next: number[]) {
+  useEffect(() => {
+    if (process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator)) return;
+    const workers = navigator.serviceWorker;
+    const update = () => setOfflineReady(workers.controller?.scriptURL === location.origin + "/sw.js");
+    update();
+    workers.addEventListener("controllerchange", update);
+    // Storage may be disabled. The current tab can still edit and export.
+    void workers.register("/sw.js", { updateViaCache: "none" }).catch(() => {});
+    return () => workers.removeEventListener("controllerchange", update);
+  }, []);
+
+  function pin(next: number[], tab: View = "pins") {
     if (!valid) setNotice({ text: "Finish the name first. The card shows the last valid one." });
     else if (next.length > MAX_PINS) setNotice({ text: "Unpin a square before adding another." });
     else {
-      change({ ...recipe, pins: next }, "pins");
+      change({ ...recipe, pins: next }, tab);
       return true;
     }
     return false;
@@ -116,8 +129,8 @@ export function Studio({ backend }: { backend: Backend | null }) {
       document.querySelector(top)?.scrollIntoView();
     });
   }
-  const toggle = (i: number) =>
-    pin(pins.includes(i) ? pins.filter((p) => p !== i) : [...pins, i]);
+  const toggle = (i: number, tab?: View) =>
+    pin(pins.includes(i) ? pins.filter((p) => p !== i) : [...pins, i], tab);
 
   async function share() {
     const url = new URL(window.location.href);
@@ -139,10 +152,9 @@ export function Studio({ backend }: { backend: Backend | null }) {
     a.href = URL.createObjectURL(
       new Blob([svgFile(result, { mode: exportMode })], { type: "image/svg+xml" }),
     );
-    a.download =
-      exportMode === "plotter"
-        ? `heldlight-${word}-${scene}-plotter.svg`
-        : `heldlight-${word}-${scene}.svg`;
+    const variant = pins.length ? `-pinned-${kept.length}` : "";
+    const tool = exportMode === "plotter" ? "-plotter" : "";
+    a.download = `heldlight-${word}-${scene}${variant}${tool}.svg`;
     a.click();
     // A phone may ask before it saves, so leave the file there for a while.
     setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
@@ -328,11 +340,22 @@ export function Studio({ backend }: { backend: Backend | null }) {
                       <button
                         className="chip accent-chip"
                         disabled={!valid}
+                        title="Keep your lettering and switch to the twin stars"
                         onClick={() => change(switchScene(recipe, "twins"))}
                       >
                         Try the two stars
                       </button>
                     )
+                  )}
+                  {scene === "twins" && (
+                    <button
+                      className="chip"
+                      disabled={!valid}
+                      aria-pressed={pins.includes(STAR_GAP)}
+                      onClick={() => toggle(STAR_GAP, "held")}
+                    >
+                      Keep light between the stars
+                    </button>
                   )}
                 </div>
               )}
@@ -561,6 +584,7 @@ export function Studio({ backend }: { backend: Backend | null }) {
             {result.ok && (
               <Check
                 key={"check-" + recipeKey}
+                offlineReady={offlineReady}
                 backend={backend}
                 source={source}
                 held={result.sheet}
@@ -579,7 +603,11 @@ export function Studio({ backend }: { backend: Backend | null }) {
         {ready ? (
           <>
             <div className="print-title">Heldlight / {word}</div>
-            <p>{SCENES[scene]} · 168 × 108 mm · Cut the openings first. Trim the border last.</p>
+            <p>
+              {SCENES[scene]} · 168 × 108 mm · {kept.length} {kept.length === 1 ? "square" : "squares"} restored
+            </p>
+            <p className="print-recipe">{recipeKey}</p>
+            <p>Cut the openings first. Trim the border last.</p>
             <CutGuide sheet={result.sheet} />
             <div className="ruler" />
             50 mm · Check scale before cutting.
