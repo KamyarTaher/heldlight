@@ -72,3 +72,10 @@ it("leaves RPCs, ordinary requests, missing pages and foreign assets to the netw
   expect(dispatch("/missing")).toBeUndefined();
   expect(dispatch("https://other.example/icon.svg", "no-cors")).toBeUndefined();
 });
+
+it("revalidates /sw.js and / in customHttp.yml while keeping hashed assets immutable", () => {
+  const yml = readFileSync(resolve("customHttp.yml"), "utf8");
+  expect(yml).toMatch(/pattern:\s*'\/'\s*\n\s*headers:\s*\n\s*-\s*key:\s*Cache-Control\s*\n\s*value:\s*'public, max-age=0, must-revalidate'/);
+  expect(yml).toMatch(/pattern:\s*'\/sw\.js'\s*\n\s*headers:\s*\n\s*-\s*key:\s*Cache-Control\s*\n\s*value:\s*'public, max-age=0, must-revalidate'/);
+  expect(yml).toMatch(/pattern:\s*'\/_next\/static\/\*\*\/\*'\s*\n\s*headers:\s*\n\s*-\s*key:\s*Cache-Control\s*\n\s*value:\s*'public, max-age=31536000, immutable'/);
+});

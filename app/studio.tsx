@@ -25,11 +25,28 @@ import type { Backend } from "../lib/proof";
 import { TearTest } from "./tear";
 import { Check } from "./check";
 
+export const TWO_STARS: Recipe = { word: "US", scene: "twins", pins: [] };
+
 const samples: { recipe: Recipe; note: string }[] = [
   { recipe: START, note: "A name that means light" },
-  { recipe: { word: "US", scene: "twins", pins: [] }, note: "Two stars share a bridge" },
+  { recipe: TWO_STARS, note: "Two stars share a bridge" },
   { recipe: { word: "BOB", scene: "bloom", pins: [] }, note: "For a gardener’s birthday" },
 ];
+
+export function OfflineStatus({ ready }: { ready: boolean }) {
+  return (
+    <p className={ready ? "hint center offline-status is-ready" : "hint center offline-status"}>
+      {ready ? (
+        <>
+          <span className="offline-dot" aria-hidden="true" />
+          Offline reload is ready.
+        </>
+      ) : (
+        "Runs locally in your browser."
+      )}
+    </p>
+  );
+}
 
 const finishes: { id: Finish; label: string }[] = [
   { id: "lamp", label: "Warm lamp" },
@@ -339,9 +356,8 @@ export function Studio({ backend }: { backend: Backend | null }) {
                     scene !== "twins" && (
                       <button
                         className="chip accent-chip"
-                        disabled={!valid}
-                        title="Keep your lettering and switch to the twin stars"
-                        onClick={() => change(switchScene(recipe, "twins"))}
+                        title="Open the US twin-star card (10 separate squares vs. 6 shared)"
+                        onClick={() => change(TWO_STARS)}
                       >
                         Try the two stars
                       </button>
@@ -524,6 +540,7 @@ export function Studio({ backend }: { backend: Backend | null }) {
               Download plotter SVG (black openings / red trim)
             </button>
             <p className="hint center">Actual size · 2 mm grid · A4 or US Letter</p>
+            <OfflineStatus ready={offlineReady} />
           </aside>
         </div>
         <section className="samples">

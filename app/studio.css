@@ -699,6 +699,27 @@ dd {
   text-align: center;
   margin-top: 10px;
 }
+.offline-status {
+  margin-top: 6px;
+  min-height: 20px;
+  line-height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: #525951;
+}
+.offline-status.is-ready {
+  color: #225c4b;
+  font-weight: 550;
+}
+.offline-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #225c4b;
+  flex-shrink: 0;
+}
 .error {
   color: #a32600;
   font-size: 14px;
@@ -966,6 +987,9 @@ footer {
 @media (forced-colors: active) {
   button[aria-pressed="true"] {
     border: 2px solid Highlight;
+  }
+  .offline-dot {
+    background: CanvasText;
   }
 }
 @media print {
